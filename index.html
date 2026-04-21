@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>User - Výpis bodů</title>
+    <style>
+        :root {
+            --success: #28a745;
+            --danger: #dc3545;
+            --warning: #fd7e14;
+            --bg: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-main: #333333;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: var(--bg); color: var(--text-main); margin: 0; padding: 15px; line-height: 1.5; }
+        
+        h2, h3 { color: var(--text-main); margin-top: 0; }
+        h2 { margin-top: 10px; }
+        
+        /* Cards */
+        .card { background: var(--card-bg); padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 15px; }
+        .card p { margin: 10px 0; font-size: 1.1rem; }
+        .card .total { font-size: 1.3rem; font-weight: bold; }
+        
+        /* Text Colors */
+        .text-success { color: var(--success); font-weight: bold; }
+        .text-danger { color: var(--danger); font-weight: bold; }
+        .text-warning { color: var(--warning); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h2>Omezený přístup k výpisu bodů Alena:</h2>
+    <div class="card">
+        <p class="total">Celkem: <strong id="totalAlena">0</strong> bodů</p>
+    </div>
+
+    <h3>Dnes porovnání:</h3>
+    <div class="card">
+        <p>Zisky: <span id="todayGains" class="text-success">0</span> bodů</p>
+        <p>Ztráty: <span id="todayLosses" class="text-danger">0</span> bodů</p>
+        <p>Zatím: <span id="todayStatus">-</span></p>
+    </div>
+
+    <div class="card">
+        <p class="total">Vítězí: <strong id="winnerName">Načítání...</strong></p>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getDatabase, ref, get, set, onValue } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCekKDGHqzFZSWRRdcbWSWaxsB-hZLappc",
+            authDomain: "alenabody.firebaseapp.com",
+            databaseURL: "https://alenabody-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "alenabody",
+            storageBucket: "alenabody.firebasestorage.app",
+            messagingSenderId: "86155732965",
+            appId: "1:86155732965:web:e8085dbc3520444691f10c"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        const dateObj = new Date();
+        const todayStr = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+
+        let alenaTotalPoints = 0;
+        let klaraTotalPoints = 0;
+
+        // Kontrola a vytvoření dnešní položky pro Kláru (pokud neexistuje)
+        async function initDailyFolders() {
+            const klaraRef = ref(db, 'KlaraL/' + todayStr);
+            const snapshot = await get(klaraRef);
+            if (!snapshot.exists()) {
+                await set(klaraRef, 30);
+            }
+        }
+        initDailyFolders();
+
+        const updateWinner = () => {
+            const winnerEl = document.getElementById('winnerName');
+            if(alenaTotalPoints > klaraTotalPoints) winnerEl.textContent = "Alena R.";
+            else if (klaraTotalPoints > alenaTotalPoints) winnerEl.textContent = "Klára L.";
+            else winnerEl.textContent = "Remíza";
+        };
+
+        onValue(ref(db, 'Alena'), (snapshot) => {
+            alenaTotalPoints = 0;
+            let todayGains = 0;
+            let todayLosses = 0;
+
+            if (snapshot.exists()) {
+                const data = snapshot.val();
+                for (const [date, points] of Object.entries(data)) {
+                    for (const [key, value] of Object.entries(points)) {
+                        alenaTotalPoints += value;
+                        if (date === todayStr) {
+                            if (value > 0) todayGains += value;
+                            if (value < 0) todayLosses += value;
+                        }
+                    }
+                }
+            }
+
+            document.getElementById('totalAlena').textContent = alenaTotalPoints;
+            document.getElementById('todayGains').textContent = todayGains;
+            const absLosses = Math.abs(todayLosses);
+            document.getElementById('todayLosses').textContent = "-" + absLosses;
+
+            const statusEl = document.getElementById('todayStatus');
+            if (todayGains > absLosses) {
+                statusEl.textContent = "Zisky jsou větší než ztráty";
+                statusEl.className = "text-success";
+            } else if (absLosses > todayGains) {
+                statusEl.textContent = "Ztráty jsou větší než zisky";
+                statusEl.className = "text-danger";
+            } else {
+                statusEl.textContent = "Stejné ztráty jako zisky";
+                statusEl.className = "text-warning";
+            }
+
+            updateWinner();
+        });
+
+        onValue(ref(db, 'KlaraL'), (snapshot) => {
+            klaraTotalPoints = 0;
+            if (snapshot.exists()) {
+                const data = snapshot.val();
+                for (const [date, value] of Object.entries(data)) {
+                    klaraTotalPoints += value;
+                }
+            }
+            updateWinner();
+        });
+
+    </script>
+</body>
+</html>
